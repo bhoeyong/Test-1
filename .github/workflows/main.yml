@@ -1,0 +1,49 @@
+name: build-hysteria-v1
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: apernet/hysteria
+          ref: v1.3.5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20'
+          cache: false
+
+      - name: Build arm64 and armv7
+        run: |
+          TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CGO_ENABLED=1 GOOS=android
+
+          GOARCH=arm64 CC="$TC/aarch64-linux-android21-clang" \
+            go build -trimpath -ldflags "-s -w" -o out/arm64-v8a/libudp2raw.so ./app/cmd
+
+          GOARCH=arm GOARM=7 CC="$TC/armv7a-linux-androideabi21-clang" \
+            go build -trimpath -ldflags "-s -w" -o out/armeabi-v7a/libudp2raw.so ./app/cmd
+
+          ls -l out/*/
+
+      # 另存一份 UPX 压缩版；UPX 不支持时保留原文件
+      - name: Compress with UPX
+        run: |
+          sudo apt-get update && sudo apt-get install -y upx-ucl
+          cp -r out out-upx
+          for f in out-upx/*/libudp2raw.so; do
+            upx --best --lzma "$f" || echo "::warning::UPX 无法压缩 $f"
+          done
+          ls -l out/*/ out-upx/*/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hysteria-v1-android-upx
+          path: out-upx/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hysteria-v1-android
+          path: out/
