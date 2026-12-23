@@ -1,0 +1,42 @@
+name: build-hysteria-v1
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: apernet/hysteria
+          ref: v1.3.5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20'
+          cache: false
+
+      - name: Build arm64 and armv7
+        run: |
+          TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CGO_ENABLED=1 GOOS=android
+
+          GOARCH=arm64 CC="$TC/aarch64-linux-android21-clang" \
+            go build -trimpath -ldflags "-s -w -linkmode=external -extldflags=-Wl,-z,max-page-size=16384" -o out/arm64-v8a/libudp2raw.so ./app/cmd
+
+          GOARCH=arm GOARM=7 CC="$TC/armv7a-linux-androideabi21-clang" \
+            go build -trimpath -ldflags "-s -w -linkmode=external -extldflags=-Wl,-z,max-page-size=16384" -o out/armeabi-v7a/libudp2raw.so ./app/cmd
+
+          ls -l out/*/
+
+      # Google Play 要求 64 位库按 16 KB（0x4000 或更大）对齐；不用 UPX
+      - name: Check 16 KB alignment
+        run: |
+          readelf -lW out/arm64-v8a/libudp2raw.so | grep LOAD
+          for a in $(readelf -lW out/arm64-v8a/libudp2raw.so | awk '$1=="LOAD"{print $NF}'); do
+            [ $((a)) -ge 16384 ] || { echo "::error::没有 16 KB 对齐: $a"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hysteria-v1-android
+          path: out/
