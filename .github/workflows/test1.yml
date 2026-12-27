@@ -1,0 +1,12 @@
+name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: NDK="$ANDROID_NDK_LATEST_HOME" bash build_udp2raw.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jniLibs
+          path: jniLibs/
